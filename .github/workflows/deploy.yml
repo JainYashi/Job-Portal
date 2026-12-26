@@ -12,23 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  test-aws-auth:
+  deploy-backend:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Inspect OIDC claims
-        run: |
-          RESPONSE=$(curl -sS \
-            -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
-
-          TOKEN=$(echo "$RESPONSE" | jq -r '.value')
-
-          echo "$TOKEN" | cut -d '.' -f 2 | \
-            tr '_-' '/+' | base64 -d 2>/dev/null | jq '{iss, aud, sub}'
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -36,5 +25,21 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f server/Dockerfile \
+            -t job-portal-backend:latest .
+
+      - name: Tag Docker image
+        run: |
+          docker tag job-portal-backend:latest \
+            073019354639.dkr.ecr.ap-southeast-2.amazonaws.com/job-portal-backend:latest
+
+      - name: Push Docker image to ECR
+        run: |
+          docker push \
+            073019354639.dkr.ecr.ap-southeast-2.amazonaws.com/job-portal-backend:latest
