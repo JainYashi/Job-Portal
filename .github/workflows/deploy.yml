@@ -92,3 +92,9 @@ jobs:
             --instance-id "i-0e39fc09446b7c796" \
             --query "{Status:Status,Output:StandardOutputContent}" \
             --output json
+          
+      - name: Build frontend
+        working-directory: client/client
+        run: |
+          npm ci
+          npm run build
