@@ -43,3 +43,52 @@ jobs:
         run: |
           docker push \
             073019354639.dkr.ecr.ap-southeast-2.amazonaws.com/job-portal-backend:latest
+
+      - name: Deploy backend to EC2
+        run: |
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "i-0e39fc09446b7c796" \
+            --document-name "AWS-RunShellScript" \
+            --parameters 'commands=[
+              "set -e",
+              "aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin 073019354639.dkr.ecr.ap-southeast-2.amazonaws.com",
+              "docker pull 073019354639.dkr.ecr.ap-southeast-2.amazonaws.com/job-portal-backend:latest",
+              "docker rm -f job-portal-backend || true",
+              "docker run -d --name job-portal-backend --env-file /home/ec2-user/.env -p 5000:5000 --restart unless-stopped 073019354639.dkr.ecr.ap-southeast-2.amazonaws.com/job-portal-backend:latest"
+            ]' \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM Command ID: $COMMAND_ID"
+
+          while true; do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "i-0e39fc09446b7c796" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Deployment status: $STATUS"
+
+            case "$STATUS" in
+              Success)
+                break
+                ;;
+              Failed|TimedOut|Cancelled|DeliveryTimedOut|ExecutionTimedOut)
+                aws ssm get-command-invocation \
+                  --command-id "$COMMAND_ID" \
+                  --instance-id "i-0e39fc09446b7c796" \
+                  --output json
+                exit 1
+                ;;
+              *)
+                sleep 5
+                ;;
+            esac
+          done
+
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "i-0e39fc09446b7c796" \
+            --query "{Status:Status,Output:StandardOutputContent}" \
+            --output json
