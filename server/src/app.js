@@ -16,7 +16,7 @@ import savedJobRoutes from "./modules/savedJob/savedJob.routes.js";
 import notificationRoutes from "./modules/notification/notification.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
 const app = express();
-
+app.set("trust proxy", 1);
 // Security
 app.use(helmet());
 app.use(
