@@ -98,3 +98,9 @@ jobs:
         run: |
           npm ci
           npm run build
+      
+
+      - name: Deploy frontend to S3
+        run: |
+          aws s3 sync client/client/dist/ s3://${{ vars.S3_BUCKET }}/ --delete
+
